@@ -108,10 +108,13 @@ pub async fn execute(
             series_slug,
             with_markets,
             limit,
-            offset: _,
+            offset,
         } => {
-            let mut resp = gateway.events(&sport).await?;
+            let mut resp = gateway
+                .events(&sport, series_slug.as_deref(), Some(limit), Some(offset))
+                .await?;
 
+            // Local filtering as a fallback/refinement
             if let Some(slug) = &series_slug {
                 resp.events.retain(|e| {
                     e.series_slug
@@ -120,7 +123,10 @@ pub async fn execute(
                 });
             }
 
-            resp.events.truncate(limit);
+            // Ensure the result set respects the requested limit locally as well
+            if resp.events.len() > limit {
+                resp.events.truncate(limit);
+            }
 
             print_sports_games(&resp, with_markets, &output)?;
         }

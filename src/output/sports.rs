@@ -166,7 +166,9 @@ fn format_start(e: &SportsEvent) -> String {
         .or(e.start_date.as_deref())
         .map(|s| {
             if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(s) {
-                dt.format("%Y-%m-%d %H:%M UTC").to_string()
+                dt.with_timezone(&chrono::Utc)
+                    .format("%Y-%m-%d %H:%M UTC")
+                    .to_string()
             } else {
                 truncate(s, 16)
             }
@@ -253,14 +255,9 @@ fn build_market_rows(e: &SportsEvent) -> Vec<MarketRow> {
                 }
                 (yes, no)
             } else if let Some(ref prices_str) = m.outcome_prices {
-                let prices: Vec<&str> = prices_str
-                    .trim_start_matches('[')
-                    .trim_end_matches(']')
-                    .split(',')
-                    .map(|s| s.trim().trim_matches('"'))
-                    .collect();
+                let prices: Vec<String> = serde_json::from_str(prices_str).unwrap_or_default();
                 if prices.len() >= 2 {
-                    (format_percent(prices[0]), format_percent(prices[1]))
+                    (format_percent(&prices[0]), format_percent(&prices[1]))
                 } else {
                     (DASH_H.into(), DASH_H.into())
                 }

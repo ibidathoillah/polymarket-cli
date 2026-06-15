@@ -41,9 +41,44 @@ impl Client {
             .context("Failed to parse Gateway response")
     }
 
-    pub async fn events(&self, sport: &str) -> Result<SportsEventsResponse> {
-        self.get(&format!("/sports/{sport}/events"))
+    pub async fn events(
+        &self,
+        sport: &str,
+        series_slug: Option<&str>,
+        limit: Option<usize>,
+        offset: Option<usize>,
+    ) -> Result<SportsEventsResponse> {
+        let mut req = self.http.get(self.url(&format!("/sports/{sport}/events")));
+
+        let mut query = Vec::new();
+        if let Some(slug) = series_slug {
+            query.push(("seriesSlug", slug.to_string()));
+        }
+        if let Some(l) = limit {
+            query.push(("limit", l.to_string()));
+        }
+        if let Some(o) = offset {
+            query.push(("offset", o.to_string()));
+        }
+
+        if !query.is_empty() {
+            req = req.query(&query);
+        }
+
+        let resp = req
+            .send()
             .await
+            .context("Gateway request failed")?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            anyhow::bail!("Gateway API error (HTTP {status}): {body}");
+        }
+
+        resp.json::<SportsEventsResponse>()
+            .await
+            .context("Failed to parse Gateway response")
     }
 
     pub async fn sports(&self) -> Result<SportsResponse> {
