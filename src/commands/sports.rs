@@ -2,8 +2,9 @@ use anyhow::Result;
 use clap::{Args, Subcommand};
 use polymarket_client_sdk_v2::gamma::{self, types::request::TeamsRequest};
 
+use crate::gateway;
 use crate::output::OutputFormat;
-use crate::output::sports::{print_sport_types, print_sports, print_teams};
+use crate::output::sports::{print_sport_types, print_sports, print_sports_games, print_teams};
 
 #[derive(Args)]
 pub struct SportsArgs {
@@ -41,17 +42,45 @@ pub enum SportsCommand {
         #[arg(long)]
         league: Option<String>,
     },
+
+    /// Browse sport events/games from the Gateway API
+    Games {
+        /// Sport slug (default: "soccer")
+        #[arg(long, default_value = "soccer")]
+        sport: String,
+
+        /// Filter by series/league slug, e.g. "fwc" for World Cup
+        #[arg(long)]
+        series_slug: Option<String>,
+
+        /// Show markets for each game
+        #[arg(long)]
+        with_markets: bool,
+
+        /// Max results
+        #[arg(long, default_value_t = 25)]
+        limit: usize,
+
+        /// Pagination offset
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+    },
 }
 
-pub async fn execute(client: &gamma::Client, args: SportsArgs, output: OutputFormat) -> Result<()> {
+pub async fn execute(
+    gamma: &gamma::Client,
+    gateway: &gateway::Client,
+    args: SportsArgs,
+    output: OutputFormat,
+) -> Result<()> {
     match args.command {
         SportsCommand::List => {
-            let sports = client.sports().await?;
+            let sports = gamma.sports().await?;
             print_sports(&sports, &output)?;
         }
 
         SportsCommand::MarketTypes => {
-            let types = client.sports_market_types().await?;
+            let types = gamma.sports_market_types().await?;
             print_sport_types(&types, &output)?;
         }
 
@@ -70,8 +99,30 @@ pub async fn execute(client: &gamma::Client, args: SportsArgs, output: OutputFor
                 .league(league.into_iter().collect())
                 .build();
 
-            let teams = client.teams(&request).await?;
+            let teams = gamma.teams(&request).await?;
             print_teams(&teams, &output)?;
+        }
+
+        SportsCommand::Games {
+            sport,
+            series_slug,
+            with_markets,
+            limit,
+            offset: _,
+        } => {
+            let mut resp = gateway.events(&sport).await?;
+
+            if let Some(slug) = &series_slug {
+                resp.events.retain(|e| {
+                    e.series_slug
+                        .as_deref()
+                        .is_some_and(|s| s == slug)
+                });
+            }
+
+            resp.events.truncate(limit);
+
+            print_sports_games(&resp, with_markets, &output)?;
         }
     }
 

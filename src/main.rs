@@ -1,6 +1,7 @@
 mod auth;
 mod commands;
 mod config;
+mod gateway;
 mod output;
 mod shell;
 
@@ -85,6 +86,7 @@ pub(crate) async fn run(cli: Cli) -> anyhow::Result<()> {
     let gamma = std::cell::LazyCell::new(polymarket_client_sdk_v2::gamma::Client::default);
     let data = std::cell::LazyCell::new(polymarket_client_sdk_v2::data::Client::default);
     let bridge = std::cell::LazyCell::new(polymarket_client_sdk_v2::bridge::Client::default);
+    let gateway = std::cell::LazyCell::new(gateway::Client::default);
 
     match cli.command {
         Commands::Setup => commands::setup::execute(),
@@ -95,7 +97,7 @@ pub(crate) async fn run(cli: Cli) -> anyhow::Result<()> {
         Commands::Series(args) => commands::series::execute(&gamma, args, cli.output).await,
         Commands::Comments(args) => commands::comments::execute(&gamma, args, cli.output).await,
         Commands::Profiles(args) => commands::profiles::execute(&gamma, args, cli.output).await,
-        Commands::Sports(args) => commands::sports::execute(&gamma, args, cli.output).await,
+        Commands::Sports(args) => commands::sports::execute(&gamma, &gateway, args, cli.output).await,
         Commands::Approve(args) => {
             commands::approve::execute(
                 args,
